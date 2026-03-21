@@ -30,7 +30,21 @@ async function listGitHubPatterns(
   return entries;
 }
 
+const TRUSTED_GITHUB_HOSTNAMES = new Set(['raw.githubusercontent.com', 'api.github.com']);
+
+export function isAllowedDownloadUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && TRUSTED_GITHUB_HOSTNAMES.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 async function fetchRaw(url: string, token?: string): Promise<string> {
+  if (!isAllowedDownloadUrl(url)) {
+    throw new Error(`Security: download_url "${url}" is not from a trusted GitHub domain. Only https://raw.githubusercontent.com and https://api.github.com are allowed.`);
+  }
   const headers: Record<string, string> = { 'User-Agent': 'n8m-cli' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const res = await fetch(url, { headers });

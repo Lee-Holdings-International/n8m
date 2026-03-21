@@ -129,6 +129,7 @@
     "start": "npm run build && ./bin/run.js",
     "dev": "tsc -b -w",
     "generate-patterns": "tsx scripts/generate-patterns.ts",
-    "version": "oclif readme && git add README.md"
+    "version": "oclif readme && git add README.md",
+    "test:security": "mocha '__tests__/security/**/*.spec.js'"
   }
 }

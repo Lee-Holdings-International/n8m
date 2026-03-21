@@ -45,6 +45,17 @@ export class N8nClient {
       this.apiUrl = this.apiUrl.replace(/\/?$/, '') + '/api/v1'
     }
 
+    // Warn when a non-loopback http:// URL is used (MITM risk)
+    try {
+      const parsed = new URL(this.apiUrl);
+      const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+      if (parsed.protocol === 'http:' && !isLoopback) {
+        console.warn(`⚠️  [n8m] insecure http:// URL detected: ${this.apiUrl}. Use https:// to prevent MITM attacks.`);
+      }
+    } catch {
+      // invalid URL — will surface as an error on first API call
+    }
+
     // Constructor validation moved to method call time to allow lazy loading
     // from config file if not provided here.
     this.headers = {
@@ -79,7 +90,7 @@ export class N8nClient {
    * Activate a workflow
    */
   async activateWorkflow(workflowId: string): Promise<void> {
-    const response = await fetch(`${this.apiUrl}/workflows/${workflowId}/activate`, {
+    const response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}/activate`, {
       headers: this.headers,
       method: 'POST',
     })
@@ -91,7 +102,7 @@ export class N8nClient {
    * Deactivate a workflow
    */
   async deactivateWorkflow(workflowId: string): Promise<void> {
-    const response = await fetch(`${this.apiUrl}/workflows/${workflowId}/deactivate`, {
+    const response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}/deactivate`, {
       headers: this.headers,
       method: 'POST',
     })
@@ -106,7 +117,7 @@ export class N8nClient {
     try {
       // NOTE: Public API does not always expose a direct 'execute' endpoint for all workflow types.
       // For validation purposes, we 'activate' the workflow which runs internal validation.
-      const response = await fetch(`${this.apiUrl}/workflows/${workflowId}/activate`, {
+      const response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}/activate`, {
         headers: this.headers,
         method: 'POST',
       })
@@ -132,7 +143,7 @@ export class N8nClient {
    */
   async getExecution(executionId: string): Promise<unknown> {
     try {
-      const response = await fetch(`${this.apiUrl}/executions/${executionId}?includeData=true`, {
+      const response = await fetch(`${this.apiUrl}/executions/${encodeURIComponent(executionId)}?includeData=true`, {
         headers: this.headers,
         method: 'GET',
       })
@@ -214,7 +225,7 @@ export class N8nClient {
       let response!: Response;
       let errorText = '';
       for (const payload of attempts) {
-        response = await fetch(`${this.apiUrl}/workflows/${workflowId}`, {
+        response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}`, {
           body: JSON.stringify(payload),
           headers: this.headers,
           method: 'PUT',
@@ -235,7 +246,7 @@ export class N8nClient {
    */
   async getWorkflow(workflowId: string): Promise<unknown> {
     try {
-      const response = await fetch(`${this.apiUrl}/workflows/${workflowId}`, {
+      const response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}`, {
         headers: this.headers,
         method: 'GET',
       })
@@ -419,7 +430,7 @@ export class N8nClient {
    */
   async deleteWorkflow(workflowId: string): Promise<void> {
     try {
-      const response = await fetch(`${this.apiUrl}/workflows/${workflowId}`, {
+      const response = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}`, {
         headers: this.headers,
         method: 'DELETE',
       })
@@ -551,7 +562,7 @@ export class N8nClient {
     if (workflowData.staticData) payload.staticData = workflowData.staticData;
 
     // Attempt 1: public /api/v1/ endpoint
-    const pubResponse = await fetch(`${this.apiUrl}/workflows/${workflowId}`, {
+    const pubResponse = await fetch(`${this.apiUrl}/workflows/${encodeURIComponent(workflowId)}`, {
       body: JSON.stringify(payload),
       headers: this.headers,
       method: 'PUT',
@@ -564,7 +575,7 @@ export class N8nClient {
     // Attempt 2: internal /rest/ endpoint (used by n8n UI; accepts pinData)
     if (pubResponse.status === 400 && pubErr.includes('additional properties')) {
       const restUrl = this.apiUrl.replace('/api/v1', '/rest');
-      const restResponse = await fetch(`${restUrl}/workflows/${workflowId}`, {
+      const restResponse = await fetch(`${restUrl}/workflows/${encodeURIComponent(workflowId)}`, {
         body: JSON.stringify(payload),
         headers: this.headers,
         method: 'PUT',

@@ -61,7 +61,8 @@ export class N8nService {
       
       if (!response.ok) {
         const errorBody = await response.text();
-        console.error(`n8n Error Body: ${errorBody}`);
+        const truncated = errorBody.length > 200 ? errorBody.slice(0, 200) + '…[truncated]' : errorBody;
+        console.error(`n8n Error Body: ${truncated}`);
         throw new Error(`n8n API Error: ${response.status} ${response.statusText} - ${errorBody}`);
       }
 

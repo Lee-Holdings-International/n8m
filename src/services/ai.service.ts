@@ -133,8 +133,12 @@ export class AIService {
 
     const baseURL = this.baseURL || preset?.baseURL;
     
+    if (!this.apiKey) {
+      throw new Error('No API key configured. Set AI_API_KEY in your environment or run `n8m config set aiKey <key>`.');
+    }
+
     const client = new OpenAI({
-      apiKey: this.apiKey || 'no-key',
+      apiKey: this.apiKey,
       ...(baseURL ? { baseURL } : {}),
       defaultHeaders: provider === 'openai' ? undefined : { 'anthropic-version': '2023-06-01' }
     });

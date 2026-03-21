@@ -32,11 +32,27 @@ export class FixtureManager {
     this.fixturesDir = path.join(process.cwd(), '.n8m', 'fixtures');
   }
 
+  private assertWorkflowId(workflowId: string): void {
+    // Block absolute paths and directory traversal sequences
+    if (path.isAbsolute(workflowId) || workflowId.includes('..')) {
+      throw new Error(`Invalid workflowId — path traversal forbidden: "${workflowId}"`);
+    }
+  }
+
+  private assertAllowedPath(resolvedPath: string): void {
+    const allowedRoot = path.resolve(process.cwd());
+    if (!resolvedPath.startsWith(allowedRoot + path.sep) && resolvedPath !== allowedRoot) {
+      throw new Error(`Path traversal forbidden — path is outside allowed directory: "${resolvedPath}"`);
+    }
+  }
+
   private fixturePath(workflowId: string): string {
+    this.assertWorkflowId(workflowId);
     return path.join(this.fixturesDir, `${workflowId}.json`);
   }
 
   private fixtureDir(workflowId: string): string {
+    this.assertWorkflowId(workflowId);
     return path.join(this.fixturesDir, workflowId);
   }
 
@@ -75,8 +91,10 @@ export class FixtureManager {
   }
 
   loadFromPath(filePath: string): WorkflowFixture | null {
+    const resolved = path.resolve(filePath);
+    this.assertAllowedPath(resolved);
     try {
-      const raw = readFileSync(path.resolve(filePath), 'utf-8');
+      const raw = readFileSync(resolved, 'utf-8');
       return JSON.parse(raw) as WorkflowFixture;
     } catch {
       return null;
