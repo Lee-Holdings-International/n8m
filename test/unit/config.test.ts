@@ -94,6 +94,22 @@ describe('ConfigManager', () => {
     });
   });
 
+  describe('security: file permissions', () => {
+    it('saves config file with mode 0o600 (owner-only read/write)', async () => {
+      await ConfigManager.save({ aiKey: 'sk-secret-key' });
+      const stat = await fs.stat(tmpConfigFile);
+      const mode = stat.mode & 0o777;
+      expect(mode).to.equal(0o600, `expected 0600 but got ${mode.toString(8)}`);
+    });
+
+    it('clear() writes config file with mode 0o600', async () => {
+      await ConfigManager.clear();
+      const stat = await fs.stat(tmpConfigFile);
+      const mode = stat.mode & 0o777;
+      expect(mode).to.equal(0o600, `expected 0600 but got ${mode.toString(8)}`);
+    });
+  });
+
   describe('clear()', () => {
     it('writes an empty object to the config file', async () => {
       await ConfigManager.save({ n8nUrl: 'http://example.com/api/v1', n8nKey: 'key-123' });

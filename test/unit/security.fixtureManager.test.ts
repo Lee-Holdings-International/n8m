@@ -7,7 +7,9 @@
  * These tests MUST FAIL until the patch is applied.
  */
 import { expect } from 'chai';
+import fs from 'fs';
 import os from 'os';
+import path from 'path';
 import { FixtureManager } from '../../src/utils/fixtureManager.js';
 
 describe('Security – H2: path traversal in FixtureManager', () => {
@@ -58,5 +60,54 @@ describe('Security – H2: path traversal in FixtureManager', () => {
   it('workflowId with absolute path should be rejected', () => {
     const absId = '/etc/passwd';
     expect(() => manager.exists(absId)).to.throw(/invalid.*workflowId|traversal|forbidden/i);
+  });
+});
+
+describe('Security – M4: symlink bypass in FixtureManager.loadFromPath', () => {
+  let manager: FixtureManager;
+  let tmpDir: string;
+  let symlink: string;
+  let target: string;
+
+  before(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'n8m-symtest-'));
+    target = path.join(os.tmpdir(), `n8m-symtest-secret-${Date.now()}.json`);
+    fs.writeFileSync(target, JSON.stringify({ secret: 'outside-cwd' }));
+    symlink = path.join(process.cwd(), `symlink-test-${Date.now()}.json`);
+    try { fs.symlinkSync(target, symlink); } catch { /* skip if unsupported */ }
+  });
+
+  after(() => {
+    try { fs.unlinkSync(symlink); } catch { /* ok */ }
+    try { fs.unlinkSync(target); } catch { /* ok */ }
+    try { fs.rmSync(tmpDir, { recursive: true }); } catch { /* ok */ }
+  });
+
+  beforeEach(() => { manager = new FixtureManager(); });
+
+  it('loadFromPath() resolves symlinks and rejects paths that escape cwd via symlink', () => {
+    // Skip if symlink was not created on this platform
+    if (!fs.existsSync(symlink)) return;
+
+    let result: any = undefined;
+    let caughtError: Error | undefined;
+
+    try {
+      result = manager.loadFromPath(symlink);
+    } catch (e) {
+      caughtError = e as Error;
+    }
+
+    if (caughtError) {
+      // Threw a security error — correct behavior after the fix
+      expect(caughtError.message).to.match(
+        /outside.*allowed|traversal|forbidden/i,
+        `Expected a path-traversal error but got: ${caughtError.message}`,
+      );
+    } else {
+      // Did not throw — must return null (blocked without throwing is also acceptable)
+      // A non-null result means the file outside cwd was read — that is the vulnerability
+      expect(result, 'loadFromPath() followed a symlink to read a file outside cwd — symlink bypass not blocked').to.be.null;
+    }
   });
 });

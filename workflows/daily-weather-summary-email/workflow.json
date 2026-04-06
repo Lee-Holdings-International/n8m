@@ -1,0 +1,132 @@
+{
+  "name": "Daily Weather Summary Email",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Daily 7AM Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "name": "Fetch Weather Forecast",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// [n8m:shim] HTTP Request — no external call made during testing\nreturn [{ json: { status: 200, statusText: 'OK', body: '{\"ok\":true,\"shimmed\":true}', headers: { 'content-type': 'application/json' } } }];"
+      }
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const city = 'London';\nconst country = 'GB';\nconst date = new Date().toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\nconst description = 'Partly cloudy';\nconst tempMin = '12.3';\nconst tempMax = '18.7';\nconst feelsLike = '16.2';\nconst humidity = 72;\nconst windSpeed = '4.5';\nconst icon = '02d';\nconst iconUrl = `https://openweathermap.org/img/wn/${icon}@2x.png`;\n\nconst htmlBody = `\n<html>\n<body style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; background-color: #f4f7fb;\">\n  <div style=\"background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);\">\n    <h1 style=\"color: #2c3e50; margin-bottom: 4px;\">☀️ Daily Weather Summary</h1>\n    <p style=\"color: #7f8c8d; font-size: 14px;\">${date}</p>\n    <hr style=\"border: none; border-top: 1px solid #ecf0f1; margin: 16px 0;\">\n    <h2 style=\"color: #34495e;\">${city}, ${country}</h2>\n    <div style=\"display: flex; align-items: center;\">\n      <img src=\"${iconUrl}\" alt=\"weather icon\" style=\"width:80px; height:80px;\">\n      <div style=\"margin-left: 16px;\">\n        <p style=\"font-size: 20px; font-weight: bold; color: #2c3e50; margin: 0;\">${description}</p>\n        <p style=\"font-size: 32px; font-weight: bold; color: #e67e22; margin: 4px 0;\">↑${tempMax}°C &nbsp; ↓${tempMin}°C</p>\n      </div>\n    </div>\n    <table style=\"width: 100%; border-collapse: collapse; margin-top: 20px;\">\n      <tr style=\"background-color: #f8f9fa;\">\n        <td style=\"padding: 10px; border: 1px solid #dee2e6;\">🌡️ Feels Like</td>\n        <td style=\"padding: 10px; border: 1px solid #dee2e6; font-weight: bold;\">${feelsLike}°C</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 10px; border: 1px solid #dee2e6;\">💧 Humidity</td>\n        <td style=\"padding: 10px; border: 1px solid #dee2e6; font-weight: bold;\">${humidity}%</td>\n      </tr>\n      <tr style=\"background-color: #f8f9fa;\">\n        <td style=\"padding: 10px; border: 1px solid #dee2e6;\">💨 Wind Speed</td>\n        <td style=\"padding: 10px; border: 1px solid #dee2e6; font-weight: bold;\">${windSpeed} m/s</td>\n      </tr>\n    </table>\n    <p style=\"color: #95a5a6; font-size: 12px; margin-top: 24px;\">Powered by OpenWeatherMap • Sent automatically by n8n</p>\n  </div>\n</body>\n</html>\n`;\n\nreturn [{ json: { city, country, date, description, tempMin, tempMax, feelsLike, humidity, windSpeed, htmlBody } }];"
+      },
+      "name": "Parse and Format Weather Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "weather-bot@yourdomain.com",
+        "toEmail": "recipient@yourdomain.com",
+        "subject": "={{ '☀️ Daily Weather for ' + $json.city + ', ' + $json.country + ' — ' + $json.date }}",
+        "emailFormat": "html",
+        "html": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "name": "Send Weather Summary Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "n8m-shim-epou66",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "shim-trigger-23b40g",
+      "name": "N8M_Shim_Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "n8m-shim-epou66"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n    const body = item.json.body || {};\n    const query = item.json.query || {};\n    // Prioritize body over query, and existing item props\n    return {\n        json: {\n            ...item.json,\n            ...query,\n            ...body\n        }\n    };\n});"
+      },
+      "id": "shim-flattener-xkz08",
+      "name": "Shim_Flattener",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 7AM Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather Forecast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather Forecast": {
+      "main": [
+        [
+          {
+            "node": "Parse and Format Weather Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Format Weather Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Weather Summary Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

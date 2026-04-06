@@ -93,13 +93,28 @@ export class AIService {
     try {
       const configFile = path.join(os.homedir(), '.n8m', 'config.json');
       fileConfig = JSON.parse(fsSync.readFileSync(configFile, 'utf-8'));
-    } catch {
-      // Config file doesn't exist yet
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[n8m] Warning: ~/.n8m/config.json is malformed and will be ignored. (${(err as Error).message})`);
+      }
     }
 
     this.apiKey = process.env.AI_API_KEY || fileConfig['aiKey'];
     this.baseURL = process.env.AI_BASE_URL || fileConfig['aiBaseUrl'];
     this.defaultProvider = (process.env.AI_PROVIDER || fileConfig['aiProvider'])?.toLowerCase() || 'openai';
+
+    // Warn when AI_BASE_URL uses plain http:// over a non-loopback host (SSRF / MITM risk)
+    if (this.baseURL) {
+      try {
+        const parsed = new URL(this.baseURL);
+        const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+        if (parsed.protocol === 'http:' && !isLoopback) {
+          console.warn(`⚠️  [n8m] insecure http:// AI_BASE_URL detected: ${this.baseURL}. Use https:// to prevent credential leakage.`);
+        }
+      } catch {
+        console.warn(`[n8m] Warning: AI_BASE_URL is not a valid URL: ${this.baseURL}`);
+      }
+    }
 
     if (!this.apiKey && process.env.GEMINI_API_KEY) {
       this.apiKey = process.env.GEMINI_API_KEY;

@@ -12,6 +12,32 @@ import { ConfigManager } from '../utils/config.js';
 import { N8nClient } from '../utils/n8nClient.js';
 import { AIService } from '../services/ai.service.js';
 
+const MAX_DESCRIPTION_LENGTH = 4000;
+
+/**
+ * Strip prompt-injection markers and enforce a length cap before the
+ * description reaches the AI agent.
+ */
+export function sanitizeDescription(input: string): string {
+  let s = input;
+  // Strip XML-style system/instruction tags
+  s = s.replace(/<\/?system>/gi, '');
+  s = s.replace(/<\/?instruction>/gi, '');
+  // Strip chat-turn role markers
+  s = s.replace(/\bHUMAN\s*:/gi, '');
+  s = s.replace(/\bASSISTANT\s*:/gi, '');
+  s = s.replace(/\bUSER\s*:/gi, '');
+  // Strip model-specific special tokens
+  s = s.replace(/<\|im_start\|>[\s\S]*?<\|im_end\|>/g, '');
+  s = s.replace(/<\|im_start\|>/g, '');
+  s = s.replace(/<\|im_end\|>/g, '');
+  // Length cap
+  if (s.length > MAX_DESCRIPTION_LENGTH) {
+    s = s.slice(0, MAX_DESCRIPTION_LENGTH);
+  }
+  return s;
+}
+
 export default class Create extends Command {
   static args = {
     description: Args.string({
@@ -86,7 +112,7 @@ export default class Create extends Command {
     if (!description || !description.trim()) {
         this.error('Description is required.');
     }
-    description = description.trim();
+    description = sanitizeDescription(description.trim());
 
     // 2. AGENTIC EXECUTION
     const threadId = randomUUID();

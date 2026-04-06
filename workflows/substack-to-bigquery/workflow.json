@@ -1,0 +1,1216 @@
+{
+  "createdAt": "2026-03-19T18:49:01.100Z",
+  "updatedAt": "2026-03-24T18:45:57.926Z",
+  "id": "qJ0JeFpLuoE8QOB3",
+  "name": "Substack to Bigquery LIVE",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Workflow Error Trigger",
+      "id": "a0cc3e17-b522-459e-b14d-e0f8a8b3be69",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json || {};\nlet failedNode, errorMsg, executionId;\n\nconsole.log('[CAPTURE ERROR] prevNode:', $prevNode?.name);\nconsole.log('[CAPTURE ERROR] input keys:', JSON.stringify(Object.keys(d)));\nconsole.log('[CAPTURE ERROR] input:', JSON.stringify(d).substring(0, 500));\n\nif (d.execution) {\n  // From Workflow Error Trigger (separate execution — no file context)\n  const exec = d.execution || {};\n  const err  = exec.error  || {};\n  failedNode  = exec.lastNodeExecuted || '(unknown)';\n  const msg   = err.description || err.message;\n  errorMsg    = msg ? ((err.name ? err.name + ': ' : '') + msg) : JSON.stringify(err).substring(0, 300);\n  executionId = String(exec.id || $execution.id);\n} else {\n  // From a direct error connection within the same execution\n  failedNode  = $prevNode?.name || '(unknown)';\n  // n8n Code node errors may be at d.message, d.description, or d.error.*\n  const msg = d.description || d.message || d.error?.message || d.error?.description;\n  errorMsg = msg\n    ? ((d.name || d.error?.name ? (d.name || d.error?.name) + ': ' : '') + msg)\n    : (() => { const _j = JSON.stringify(d).substring(0, 300); return (_j && _j !== '{}') ? _j : 'Unknown error'; })();\n  executionId = String($execution.id);\n}\n\nconst executionUrl = 'https://n8n.dailycaller.com/workflow/qJ0JeFpLuoE8QOB3/executions/' + executionId;\nreturn [{ json: { _capturedError: errorMsg, _failedNode: failedNode, _capturedAt: new Date().toISOString(), _executionId: executionId, _executionUrl: executionUrl } }];"
+      },
+      "name": "Capture Error from Trigger",
+      "id": "5813bfe1-b827-4277-9113-489e7ae9c31c",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1808,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $input.first().json.slackPayload }}",
+        "options": {}
+      },
+      "name": "Notify Slack on Error",
+      "id": "503a350f-393f-4090-878f-ea18e2c9bb31",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -1200,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "https://drive.google.com/drive/u/6/folders/0AN_-ElL5MmyvUk9PVA",
+          "mode": "url"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "name": "Google Drive Trigger",
+      "id": "67d792a0-8b09-4ec5-9d1e-0f677c82ef9a",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CeJGLvZPy1Ejfco5",
+          "name": "N8n File Automations Google Cloud App credentials"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item=$input.first().json;\nif(item.error) throw new Error('Drive error: '+(item.error.message||JSON.stringify(item.error)));\nreturn [$input.first()];"
+      },
+      "name": "Check Drive Output",
+      "id": "f87d9d32-1b09-4051-b1ce-85de611eb0de",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input=$input.first().json;\nreturn [{json:{fileId:input.id,fileName:input.name}}];"
+      },
+      "name": "File Input",
+      "id": "98dded4b-9fc4-4d8b-b214-8a28227bdedf",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1408,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('File Input').first().json.fileId }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "csvData"
+        }
+      },
+      "name": "Download CSV",
+      "id": "0b7cbee0-7e9d-4e35-b4c8-348b2a352f31",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -1200,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CeJGLvZPy1Ejfco5",
+          "name": "N8n File Automations Google Cloud App credentials"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const m=$input.first().binary?.csvData;\nif(!m?.id) throw new Error('Binary data id not found');\nreturn [{json:{filePath:'/data/files/'+m.id.replace(/^[^:]+:/,'')}}];"
+      },
+      "name": "Get File Path",
+      "id": "f9c72dc3-4d35-479f-9d50-1eb30355c113",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1008,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const fn=$('File Input').first().json.fileName??'(unknown)',id=String($execution.id),url='https://n8n.dailycaller.com/workflow/qJ0JeFpLuoE8QOB3/executions/'+id; return JSON.stringify({text:[':arrow_forward: *Substack → BigQuery: Processing Started*','','*File:* '+fn,'*Execution ID:* '+id,'*View:* <'+url+'|Open in n8n>','*Timestamp:* '+$now.toISO()].join('\\n')}); })() }}",
+        "options": {}
+      },
+      "name": "Notify File Start",
+      "id": "2197424d-ae6d-4e4d-904b-d80b50d607c2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -800,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'CREATE TABLE IF NOT EXISTS `dc-data-warehouse.substack_exports.exports` (Email STRING, Name STRING, Stripe_plan STRING, Cancel_date TIMESTAMP, Start_date TIMESTAMP, Paid_upgrade_date TIMESTAMP, Bestseller INTEGER, Emails_received_6mo INTEGER, Emails_dropped_6mo INTEGER, num_emails_opened INTEGER, Emails_opened_6mo INTEGER, Emails_opened_7d INTEGER, Emails_opened_30d INTEGER, Last_email_open TIMESTAMP, Links_clicked INTEGER, Last_clicked_at TIMESTAMP, Unique_emails_seen_6mo INTEGER, Unique_emails_seen_7d INTEGER, Unique_emails_seen_30d INTEGER, Post_views INTEGER, Post_views_7d INTEGER, Post_views_30d INTEGER, Unique_posts_seen INTEGER, Unique_posts_seen_7d INTEGER, Unique_posts_seen_30d INTEGER, Comments INTEGER, Comments_7d INTEGER, Comments_30d INTEGER, Shares INTEGER, Shares_7d INTEGER, Shares_30d INTEGER, Subscriptions_gifted INTEGER, First_paid_date TIMESTAMP, Revenue STRING, Subscription_source_free STRING, Subscription_source_paid STRING, Days_active_30d INTEGER, Activity INTEGER, Country STRING, State_Province STRING, Expiration_date TIMESTAMP, Type STRING, Sections STRING, Unsubscribed BOOLEAN)', useLegacySql: false, timeoutMs: 30000, location: 'US' }) }}",
+        "options": {}
+      },
+      "name": "Create Exports Table If Not Exists",
+      "id": "bd56e144-3211-40bb-a6ee-30a9b72932eb",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -608,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst readline = require('readline');\nconst { filePath } = $('Get File Path').first().json;\n\nconst BATCH_SIZE = 1000;\nconst TIMESTAMP_FIELDS = new Set(['Cancel_date','Start_date','Paid_upgrade_date','Last_email_open','Last_clicked_at','First_paid_date','Expiration_date']);\nconst INTEGER_FIELDS   = new Set(['Bestseller','Emails_received_6mo','Emails_dropped_6mo','num_emails_opened','Emails_opened_6mo','Emails_opened_7d','Emails_opened_30d','Links_clicked','Unique_emails_seen_6mo','Unique_emails_seen_7d','Unique_emails_seen_30d','Post_views','Post_views_7d','Post_views_30d','Unique_posts_seen','Unique_posts_seen_7d','Unique_posts_seen_30d','Comments','Comments_7d','Comments_30d','Shares','Shares_7d','Shares_30d','Subscriptions_gifted','Days_active_30d','Activity']);\nconst COLUMNS = ['Email','Name','Stripe_plan','Cancel_date','Start_date','Paid_upgrade_date','Bestseller','Emails_received_6mo','Emails_dropped_6mo','num_emails_opened','Emails_opened_6mo','Emails_opened_7d','Emails_opened_30d','Last_email_open','Links_clicked','Last_clicked_at','Unique_emails_seen_6mo','Unique_emails_seen_7d','Unique_emails_seen_30d','Post_views','Post_views_7d','Post_views_30d','Unique_posts_seen','Unique_posts_seen_7d','Unique_posts_seen_30d','Comments','Comments_7d','Comments_30d','Shares','Shares_7d','Shares_30d','Subscriptions_gifted','First_paid_date','Revenue','Subscription_source_free','Subscription_source_paid','Days_active_30d','Activity','Country','State_Province','Expiration_date','Type','Sections'];\n\nfunction parseLine(line) {\n  const fields = []; let field = '', inQuote = false;\n  for (let i = 0; i < line.length; i++) {\n    const c = line[i];\n    if (c === '\"') { if (inQuote && line[i+1] === '\"') { field += '\"'; i++; } else { inQuote = !inQuote; } }\n    else if (c === ',' && !inQuote) { fields.push(field); field = ''; }\n    else { field += c; }\n  }\n  fields.push(field);\n  return fields;\n}\nfunction norm(k) { return k.replace(/[^a-zA-Z0-9_]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,''); }\nfunction coerce(col, val) {\n  if (!val || val.trim() === '') return null;\n  if (INTEGER_FIELDS.has(col)) { const n = parseInt(val,10); return isNaN(n) ? null : n; }\n  if (TIMESTAMP_FIELDS.has(col)) { const d = new Date(val); return isNaN(d.getTime()) ? null : val.trim(); }\n  return val.trim();\n}\n\nconst execId = String($execution.id).replace(/[^a-zA-Z0-9]/g,'_');\nconst stagingTable = 'exports_staging_' + execId;\nconst batchPaths = [];\nlet currentFd = null, batchRowCount = 0, batchFirst = true, rowCount = 0;\n\nfunction openBatch() {\n  const p = '/tmp/payload_' + execId + '_batch_' + batchPaths.length + '.json';\n  batchPaths.push(p);\n  currentFd = fs.openSync(p, 'w');\n  fs.writeSync(currentFd, '{\"skipInvalidRows\":true,\"ignoreUnknownValues\":false,\"rows\":[');\n  batchFirst = true;\n  batchRowCount = 0;\n}\nfunction closeBatch() {\n  if (currentFd !== null) { fs.writeSync(currentFd, ']}'); fs.closeSync(currentFd); currentFd = null; }\n}\n\nopenBatch();\nlet headers = null;\nconst rl = readline.createInterface({ input: fs.createReadStream(filePath), crlfDelay: Infinity });\n\nfor await (const rawLine of rl) {\n  const line = rawLine.replace(/^\\uFEFF/,'');\n  if (!line.trim()) continue;\n  if (!headers) { headers = parseLine(line); continue; }\n  if (batchRowCount >= BATCH_SIZE) { closeBatch(); openBatch(); }\n  const vals = parseLine(line);\n  const nr = {};\n  headers.forEach((h,i) => { nr[norm(h.trim())] = (vals[i]||'').trim(); });\n  const json = {};\n  COLUMNS.forEach(col => { const v = coerce(col, nr[col]); if (v !== null) json[col] = v; });\n  fs.writeSync(currentFd, (batchFirst ? '' : ',') + JSON.stringify({ insertId: 'row_' + rowCount, json }));\n  batchFirst = false;\n  batchRowCount++;\n  rowCount++;\n}\ncloseBatch();\n\nconsole.log('[BUILD] ' + rowCount + ' rows → ' + batchPaths.length + ' batches of ' + BATCH_SIZE);\nif (rowCount === 0) {\n  // Clean up the empty batch file\n  try { if (batchPaths[0]) fs.unlinkSync(batchPaths[0]); } catch(e) {}\n  console.log('[BUILD] 0 rows — nothing to process');\n  return [{ json: { stagingTable, rowCount: 0, filePath, nothingToProcess: true } }];\n}\nreturn batchPaths.map(p => ({ json: { payloadPath: p, stagingTable, rowCount, filePath } }));"
+      },
+      "name": "Build Payload",
+      "id": "f57db5ae-3c53-4101-a8d8-d035552b3b1f",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: `CREATE OR REPLACE TABLE \\`dc-data-warehouse.substack_exports.${('exports_staging_' + String($execution.id).replace(/[^a-zA-Z0-9]/g,'_'))}\\` (Email STRING, Name STRING, Stripe_plan STRING, Cancel_date TIMESTAMP, Start_date TIMESTAMP, Paid_upgrade_date TIMESTAMP, Bestseller INTEGER, Emails_received_6mo INTEGER, Emails_dropped_6mo INTEGER, num_emails_opened INTEGER, Emails_opened_6mo INTEGER, Emails_opened_7d INTEGER, Emails_opened_30d INTEGER, Last_email_open TIMESTAMP, Links_clicked INTEGER, Last_clicked_at TIMESTAMP, Unique_emails_seen_6mo INTEGER, Unique_emails_seen_7d INTEGER, Unique_emails_seen_30d INTEGER, Post_views INTEGER, Post_views_7d INTEGER, Post_views_30d INTEGER, Unique_posts_seen INTEGER, Unique_posts_seen_7d INTEGER, Unique_posts_seen_30d INTEGER, Comments INTEGER, Comments_7d INTEGER, Comments_30d INTEGER, Shares INTEGER, Shares_7d INTEGER, Shares_30d INTEGER, Subscriptions_gifted INTEGER, First_paid_date TIMESTAMP, Revenue STRING, Subscription_source_free STRING, Subscription_source_paid STRING, Days_active_30d INTEGER, Activity INTEGER, Country STRING, State_Province STRING, Expiration_date TIMESTAMP, Type STRING, Sections STRING)`, useLegacySql: false, timeoutMs: 30000, location: 'US' }) }}",
+        "options": {}
+      },
+      "name": "Create Staging Table",
+      "id": "8b31694f-b034-4946-a8ab-50b0b8a4cc5c",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -208,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "filePath": "={{ $json.payloadPath }}"
+      },
+      "name": "Read Payload to Binary",
+      "id": "468f94bc-48ee-45a3-8518-b6e0b4c6fe08",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/datasets/substack_exports/tables/{{ $('Build Payload').first().json.stagingTable }}/insertAll",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "name": "Insert All Rows",
+      "id": "e44b5799-6849-4f13-8a98-e24468c9b9e4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        208,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($input.first().json) }}",
+        "options": {}
+      },
+      "name": "Merge into Exports",
+      "id": "3db92779-9d95-4097-9f34-777334e3f497",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        608,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst row = r.rows?.[0]?.f ?? [];\nconst active       = row[0]?.v ?? '?';\nconst unsubscribed = row[1]?.v ?? '?';\nconst imported     = row[2]?.v ?? '?';\nconst newlyUnsub   = row[3]?.v ?? '?';\n\n// Pre-merge counts from Get Pre-Merge Stats\nlet newRecords = '?', existingRecords = '?';\ntry {\n  const pre = $('Get Pre-Merge Stats').first().json;\n  const preRow = pre.rows?.[0]?.f ?? [];\n  newRecords      = preRow[0]?.v ?? '?';\n  existingRecords = preRow[1]?.v ?? '?';\n} catch(e) {}\n\nconsole.log('[STATS] active=' + active + ' unsubscribed=' + unsubscribed +\n  ' imported=' + imported + ' newlyUnsub=' + newlyUnsub +\n  ' newRecords=' + newRecords + ' existingRecords=' + existingRecords);\n\nreturn [{ json: {\n  _activeCount: active,\n  _unsubscribedCount: unsubscribed,\n  _importedCount: imported,\n  _newlyUnsubscribed: newlyUnsub,\n  _newRecords: newRecords,\n  _existingRecords: existingRecords,\n  stagingTable: $('Build Payload').first().json.stagingTable\n} }];"
+      },
+      "name": "Log Merge Stats",
+      "id": "18ff0976-d331-4a99-a97c-0ffee694b424",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: `DROP TABLE IF EXISTS \\`dc-data-warehouse.substack_exports.${$('Build Payload').first().json.stagingTable}\\``, useLegacySql: false, timeoutMs: 30000, location: 'US' }) }}",
+        "options": {}
+      },
+      "name": "Drop Staging Table",
+      "id": "6f1ce720-f96d-47f3-b440-71bfea2e53e6",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1104,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "command": "rm -f /tmp/payload_*_batch_*.json"
+      },
+      "name": "Cleanup",
+      "id": "fcc408a2-7655-4651-a182-39ac5e08b862",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1312,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $input.first().json.slackPayload }}",
+        "options": {}
+      },
+      "name": "Notify Slack on Success",
+      "id": "c1f5924e-b7fb-48e4-826f-68d402a55b2a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stagingTable = $('Build Payload').first().json.stagingTable;\nconst rowCount = $('Build Payload').first().json.rowCount;\nconsole.log('[COLLECT] all batches inserted, stagingTable=' + stagingTable);\nreturn [{ json: { stagingTable, rowCount } }];"
+      },
+      "name": "Collect Inserts",
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($input.first().json) }}",
+        "options": {}
+      },
+      "name": "Get Merge Stats",
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        752,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const stagingTable = $('Build Payload').first().json.stagingTable;\nconst exp = 'dc-data-warehouse.substack_exports.exports';\nconst stg = 'dc-data-warehouse.substack_exports.' + stagingTable;\nconst query = [\n  'SELECT',\n  '(SELECT COUNT(*) FROM `' + exp + '` WHERE Unsubscribed = false) as active_count,',\n  '(SELECT COUNT(*) FROM `' + exp + '` WHERE Unsubscribed = true) as unsubscribed_count,',\n  '(SELECT COUNT(*) FROM `' + stg + '`) as imported_count,',\n  '(SELECT COUNT(*) FROM `' + exp + '` e',\n  'LEFT JOIN `' + stg + '` s ON e.Email = s.Email',\n  'WHERE e.Unsubscribed = true AND s.Email IS NULL) as newly_unsubscribed'\n].join(' ');\nreturn [{ json: { query, useLegacySql: false, timeoutMs: 30000, location: 'US' } }];"
+      },
+      "name": "Build Stats Query",
+      "id": "c3d4e5f6-a7b8-9012-cdef-123456789012",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fn = $('File Input').first().json.fileName ?? '(unknown)';\nconst s  = $('Log Merge Stats').first().json;\nconst id  = String($execution.id);\nconst url = 'https://n8n.dailycaller.com/workflow/qJ0JeFpLuoE8QOB3/executions/' + id;\n\nlet isBackfill = false;\ntry { isBackfill = !!$('Normalize Workflow Input').first().json.backfill; } catch(e) {}\n\n// Parse export date from filename: subscriber-export-YYYY-MM-DD-HH-mm-ss.csv\nlet exportDate = '';\ntry {\n  const m = fn.match(/(\\d{4}-\\d{2}-\\d{2})-\\d{2}-\\d{2}-\\d{2}/);\n  if (m) exportDate = new Date(m[1]).toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric', timeZone:'UTC' });\n} catch(e) {}\n\nconst fmt = n => (n === '?' || n == null) ? '?' : Number(n).toLocaleString();\n\nlet lines;\nif (isBackfill) {\n  lines = [\n    ':white_check_mark: *Substack \\u2192 BigQuery: Complete (Backfill)*',\n    '',\n    '*File:* ' + fn,\n    ...(exportDate ? ['*Export date:* ' + exportDate] : []),\n    '*Rows in file:* ' + fmt(s._importedCount),\n    '*New subscribers added:* ' + fmt(s._newRecords),\n    '*Existing subscribers updated:* ' + fmt(s._existingRecords),\n  ];\n} else {\n  lines = [\n    ':white_check_mark: *Substack \\u2192 BigQuery: Complete*',\n    '',\n    '*File:* ' + fn,\n    '*Rows imported:* ' + fmt(s._importedCount),\n    '*Active subscribers:* ' + fmt(s._activeCount),\n    '*Total unsubscribed:* ' + fmt(s._unsubscribedCount),\n    ':rotating_light: *Newly unsubscribed this run:* ' + fmt(s._newlyUnsubscribed),\n  ];\n}\n\nlines.push('', '*Execution ID:* ' + id, '*View:* <' + url + '|Open in n8n>', '*Timestamp:* ' + $now.toISO());\nreturn [{ json: { slackPayload: JSON.stringify({ text: lines.join('\\n') }) } }];"
+      },
+      "name": "Build Success Payload",
+      "id": "d4e5f6a7-b8c9-0123-def0-234567890123",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst failedNode = d._failedNode || '(unknown)';\nconst errorMsg = d._capturedError || '(unknown error)';\nconst executionId = String(d._executionId || $execution.id);\nconst executionUrl = d._executionUrl || 'https://n8n.dailycaller.com/workflow/qJ0JeFpLuoE8QOB3/executions/' + executionId;\n\nlet fileName = '(unknown)';\ntry { fileName = $('File Input').first()?.json?.fileName ?? '(unknown)'; } catch(e) {}\n\nconst lines = [\n  ':rotating_light: *Substack \\u2192 BigQuery: Error*',\n  '',\n  '*File:* ' + fileName,\n  '*Failed Node:* ' + failedNode,\n  '*Error:* ' + errorMsg,\n  '*Execution ID:* ' + executionId,\n  '*View:* <' + executionUrl + '|Open in n8n>',\n  '*Timestamp:* ' + new Date().toISOString()\n];\n\nreturn [{ json: { slackPayload: JSON.stringify({ text: lines.join('\\n') }) } }];"
+      },
+      "name": "Build Error Payload",
+      "id": "e5f6a7b8-c9d0-1234-ef01-345678901234",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        512
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Execute Workflow Trigger",
+      "id": "f6a7b8c9-d0e1-2345-f012-456789012345",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Unwrap input regardless of how executeWorkflow typeVersion passes it\nlet raw = $input.first().json;\nconsole.log('[NORMALIZE] raw input keys:', JSON.stringify(Object.keys(raw)));\nconsole.log('[NORMALIZE] raw input:', JSON.stringify(raw).substring(0, 300));\n\n// Handle both direct {id, name} and wrapped {json: {id, name}} formats\nlet input = raw;\nif (!input.id && input.json && typeof input.json === 'object') {\n  input = input.json;\n  console.log('[NORMALIZE] unwrapped .json layer');\n}\nif (!input.id && input.data && Array.isArray(input.data)) {\n  input = input.data[0]?.json || input;\n  console.log('[NORMALIZE] unwrapped .data[0].json layer');\n}\n\nif (!input.id) {\n  throw new Error('Execute Workflow payload missing \"id\". Got keys: ' + JSON.stringify(Object.keys(raw)) + ' | raw: ' + JSON.stringify(raw).substring(0, 200));\n}\n\nconsole.log('[NORMALIZE] resolved id=' + input.id + ' name=' + input.name + ' backfill=' + !!input.backfill + ' fullExport=' + !!input.fullExport);\nreturn [{ json: { id: input.id, name: input.name ?? input.fileName ?? 'backfill.csv', backfill: !!input.backfill, fullExport: !!input.fullExport } }];"
+      },
+      "name": "Normalize Workflow Input",
+      "id": "a7b8c9d0-e1f2-3456-0123-567890123456",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        -208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const stagingTable = $('Build Payload').first().json.stagingTable;\nconst target  = 'dc-data-warehouse.substack_exports.exports';\nconst staging = 'dc-data-warehouse.substack_exports.' + stagingTable;\n\nlet isBackfill = false;\ntry { isBackfill = !!$('Normalize Workflow Input').first().json.backfill; } catch(e) {}\n\n// fullExport must be explicitly true to enable unsubscribe detection.\n// Partial CSVs (Google Drive trigger or fullExport:false) never mark anyone unsubscribed.\nlet isFullExport = false;\ntry { isFullExport = !!$('Normalize Workflow Input').first().json.fullExport; } catch(e) {}\n\nconsole.log('[MERGE] isBackfill=' + isBackfill + ' isFullExport=' + isFullExport + ' staging=' + stagingTable);\n\nconst updateSet = 'T.Name=S.Name,T.Stripe_plan=S.Stripe_plan,T.Cancel_date=S.Cancel_date,T.Start_date=S.Start_date,T.Paid_upgrade_date=S.Paid_upgrade_date,T.Bestseller=S.Bestseller,T.Emails_received_6mo=S.Emails_received_6mo,T.Emails_dropped_6mo=S.Emails_dropped_6mo,T.num_emails_opened=S.num_emails_opened,T.Emails_opened_6mo=S.Emails_opened_6mo,T.Emails_opened_7d=S.Emails_opened_7d,T.Emails_opened_30d=S.Emails_opened_30d,T.Last_email_open=S.Last_email_open,T.Links_clicked=S.Links_clicked,T.Last_clicked_at=S.Last_clicked_at,T.Unique_emails_seen_6mo=S.Unique_emails_seen_6mo,T.Unique_emails_seen_7d=S.Unique_emails_seen_7d,T.Unique_emails_seen_30d=S.Unique_emails_seen_30d,T.Post_views=S.Post_views,T.Post_views_7d=S.Post_views_7d,T.Post_views_30d=S.Post_views_30d,T.Unique_posts_seen=S.Unique_posts_seen,T.Unique_posts_seen_7d=S.Unique_posts_seen_7d,T.Unique_posts_seen_30d=S.Unique_posts_seen_30d,T.Comments=S.Comments,T.Comments_7d=S.Comments_7d,T.Comments_30d=S.Comments_30d,T.Shares=S.Shares,T.Shares_7d=S.Shares_7d,T.Shares_30d=S.Shares_30d,T.Subscriptions_gifted=S.Subscriptions_gifted,T.First_paid_date=S.First_paid_date,T.Revenue=S.Revenue,T.Subscription_source_free=S.Subscription_source_free,T.Subscription_source_paid=S.Subscription_source_paid,T.Days_active_30d=S.Days_active_30d,T.Activity=S.Activity,T.Country=S.Country,T.State_Province=S.State_Province,T.Expiration_date=S.Expiration_date,T.Type=S.Type,T.Sections=S.Sections';\nconst insertCols = 'Email,Name,Stripe_plan,Cancel_date,Start_date,Paid_upgrade_date,Bestseller,Emails_received_6mo,Emails_dropped_6mo,num_emails_opened,Emails_opened_6mo,Emails_opened_7d,Emails_opened_30d,Last_email_open,Links_clicked,Last_clicked_at,Unique_emails_seen_6mo,Unique_emails_seen_7d,Unique_emails_seen_30d,Post_views,Post_views_7d,Post_views_30d,Unique_posts_seen,Unique_posts_seen_7d,Unique_posts_seen_30d,Comments,Comments_7d,Comments_30d,Shares,Shares_7d,Shares_30d,Subscriptions_gifted,First_paid_date,Revenue,Subscription_source_free,Subscription_source_paid,Days_active_30d,Activity,Country,State_Province,Expiration_date,Type,Sections,Unsubscribed';\nconst insertVals = 'S.Email,S.Name,S.Stripe_plan,S.Cancel_date,S.Start_date,S.Paid_upgrade_date,S.Bestseller,S.Emails_received_6mo,S.Emails_dropped_6mo,S.num_emails_opened,S.Emails_opened_6mo,S.Emails_opened_7d,S.Emails_opened_30d,S.Last_email_open,S.Links_clicked,S.Last_clicked_at,S.Unique_emails_seen_6mo,S.Unique_emails_seen_7d,S.Unique_emails_seen_30d,S.Post_views,S.Post_views_7d,S.Post_views_30d,S.Unique_posts_seen,S.Unique_posts_seen_7d,S.Unique_posts_seen_30d,S.Comments,S.Comments_7d,S.Comments_30d,S.Shares,S.Shares_7d,S.Shares_30d,S.Subscriptions_gifted,S.First_paid_date,S.Revenue,S.Subscription_source_free,S.Subscription_source_paid,S.Days_active_30d,S.Activity,S.Country,S.State_Province,S.Expiration_date,S.Type,S.Sections,false';\n\nlet query;\nif (isBackfill || !isFullExport) {\n  // Safe mode: upsert only — never mark anyone as unsubscribed.\n  // Used for: backfill runs AND partial CSV syncs (Google Drive trigger or fullExport:false).\n  query = [\n    'MERGE `' + target + '` AS T',\n    'USING `' + staging + '` AS S ON T.Email = S.Email',\n    'WHEN MATCHED THEN UPDATE SET ' + updateSet,\n    'WHEN NOT MATCHED BY TARGET THEN INSERT (' + insertCols + ') VALUES (' + insertVals + ')'\n  ].join(' ');\n} else {\n  // Full export mode: detect unsubscribes from absence in CSV.\n  // Only runs when fullExport:true is explicitly passed via Execute Workflow trigger.\n  query = [\n    'MERGE `' + target + '` AS T',\n    'USING `' + staging + '` AS S ON T.Email = S.Email',\n    'WHEN MATCHED THEN UPDATE SET ' + updateSet,\n    'WHEN NOT MATCHED BY TARGET THEN INSERT (' + insertCols + ') VALUES (' + insertVals + ')',\n    'WHEN NOT MATCHED BY SOURCE AND T.Unsubscribed=false THEN UPDATE SET T.Unsubscribed=true'\n  ].join(' ');\n}\n\nreturn [{ json: { query, useLegacySql: false, timeoutMs: 300000, location: 'US' } }];"
+      },
+      "name": "Build Merge Query",
+      "id": "bm000000-0000-0000-0000-000000000001",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const stagingTable = $('Build Payload').first().json.stagingTable;\nconst stg = 'dc-data-warehouse.substack_exports.' + stagingTable;\nconst exp = 'dc-data-warehouse.substack_exports.exports';\n\nconst query = [\n  'SELECT',\n  'COUNTIF(e.Email IS NULL) as new_records,',\n  'COUNTIF(e.Email IS NOT NULL) as existing_records,',\n  'COUNT(*) as total_rows',\n  'FROM `' + stg + '` s',\n  'LEFT JOIN `' + exp + '` e ON s.Email = e.Email'\n].join(' ');\n\nreturn [{ json: { query, useLegacySql: false, timeoutMs: 30000, location: 'US' } }];"
+      },
+      "name": "Build Pre-Merge Query",
+      "id": "bpm00000-0000-0000-0000-000000000001",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bigquery.googleapis.com/bigquery/v2/projects/dc-data-warehouse/queries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($input.first().json) }}",
+        "options": {}
+      },
+      "name": "Get Pre-Merge Stats",
+      "id": "gpm00000-0000-0000-0000-000000000002",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        704,
+        160
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "QC3R45nOjQvlKQ7K",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json;\nconst errMsg = err.description || err.message || JSON.stringify(err).substring(0, 200);\nconsole.log('[INSERT ERROR] Batch skipped after retries exhausted. Error:', errMsg);\nreturn [{ json: { _skipped: true, _skipReason: errMsg } }];"
+      },
+      "id": "skip-batch-0000-0000-0000-000000000001",
+      "name": "Skip Failed Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "has-rows-check",
+      "name": "Has Rows",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "row-count-check",
+              "leftValue": "={{ $json.rowCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "notify-nothing-to-process",
+      "name": "Notify Nothing to Process",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -200,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const fn=$('File Input').first().json.fileName??'(unknown)',id=String($execution.id),url='https://n8n.dailycaller.com/workflow/qJ0JeFpLuoE8QOB3/executions/'+id; return JSON.stringify({text:[':white_check_mark: *Substack → BigQuery: Nothing to Process*','','*File:* '+fn+' (0 rows)','*Execution ID:* '+id,'*View:* <'+url+'|Open in n8n>','*Timestamp:* '+$now.toISO()].join('\n')}); })() }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Workflow Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Error from Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Drive Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Drive Output": {
+      "main": [
+        [
+          {
+            "node": "File Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Input": {
+      "main": [
+        [
+          {
+            "node": "Download CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CSV": {
+      "main": [
+        [
+          {
+            "node": "Get File Path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get File Path": {
+      "main": [
+        [
+          {
+            "node": "Notify File Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify File Start": {
+      "main": [
+        [
+          {
+            "node": "Create Exports Table If Not Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Exports Table If Not Exists": {
+      "main": [
+        [
+          {
+            "node": "Create Staging Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Payload": {
+      "main": [
+        [
+          {
+            "node": "Has Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Staging Table": {
+      "main": [
+        [
+          {
+            "node": "Build Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Payload to Binary": {
+      "main": [
+        [
+          {
+            "node": "Insert All Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Skip Failed Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert All Rows": {
+      "main": [
+        [
+          {
+            "node": "Collect Inserts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Skip Failed Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge into Exports": {
+      "main": [
+        [
+          {
+            "node": "Build Stats Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Merge Stats": {
+      "main": [
+        [
+          {
+            "node": "Drop Staging Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Staging Table": {
+      "main": [
+        [
+          {
+            "node": "Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Build Success Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Inserts": {
+      "main": [
+        [
+          {
+            "node": "Build Pre-Merge Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Merge Stats": {
+      "main": [
+        [
+          {
+            "node": "Log Merge Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Stats Query": {
+      "main": [
+        [
+          {
+            "node": "Get Merge Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Success Payload": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack on Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Payload": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack on Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Workflow Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Workflow Input": {
+      "main": [
+        [
+          {
+            "node": "File Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Merge Query": {
+      "main": [
+        [
+          {
+            "node": "Merge into Exports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Pre-Merge Query": {
+      "main": [
+        [
+          {
+            "node": "Get Pre-Merge Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pre-Merge Stats": {
+      "main": [
+        [
+          {
+            "node": "Build Merge Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Failed Batch": {
+      "main": [
+        [
+          {
+            "node": "Collect Inserts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Error from Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Rows": {
+      "main": [
+        [
+          {
+            "node": "Read Payload to Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Nothing to Process",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": {
+    "node:Google Drive Trigger": {
+      "lastTimeChecked": "2026-03-24T20:39:40Z"
+    }
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "a2613cfe-3978-477d-9997-a5aaebda1748",
+  "triggerCount": 1,
+  "shared": [
+    {
+      "createdAt": "2026-03-19T18:49:01.103Z",
+      "updatedAt": "2026-03-19T18:49:01.103Z",
+      "role": "workflow:owner",
+      "workflowId": "qJ0JeFpLuoE8QOB3",
+      "projectId": "vCIVRpGq0HqSTdUG",
+      "project": {
+        "createdAt": "2026-02-26T20:16:54.673Z",
+        "updatedAt": "2026-02-26T20:18:47.951Z",
+        "id": "vCIVRpGq0HqSTdUG",
+        "name": "Lemuel Canady <lem@dailycaller.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "projectRelations": [
+          {
+            "createdAt": "2026-02-26T20:16:54.680Z",
+            "updatedAt": "2026-02-26T20:16:54.680Z",
+            "role": "project:personalOwner",
+            "userId": "b9904891-0ccd-4dd4-b393-caa922620e50",
+            "projectId": "vCIVRpGq0HqSTdUG",
+            "user": {
+              "createdAt": "2026-02-26T20:16:54.666Z",
+              "updatedAt": "2026-03-25T13:32:39.000Z",
+              "id": "b9904891-0ccd-4dd4-b393-caa922620e50",
+              "email": "lem@dailycaller.com",
+              "firstName": "Lemuel",
+              "lastName": "Canady",
+              "personalizationAnswers": {
+                "version": "v4",
+                "personalization_survey_submitted_at": "2026-02-26T20:20:12.765Z",
+                "personalization_survey_n8n_version": "1.108.2",
+                "companyType": "personal",
+                "reportedSource": "google"
+              },
+              "settings": {
+                "firstSuccessfulWorkflowId": "Aud4pfMz6hIaCfQu",
+                "userActivated": true,
+                "userActivatedAt": 1772656347838,
+                "npsSurvey": {
+                  "waitingForResponse": true,
+                  "ignoredCount": 2,
+                  "lastShownAt": 1773946028373
+                }
+              },
+              "role": "global:owner",
+              "disabled": false,
+              "mfaEnabled": false,
+              "lastActiveAt": "2026-03-25",
+              "isPending": false
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "tags": []
+}

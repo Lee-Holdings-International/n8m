@@ -13,8 +13,11 @@ export class Sandbox {
      * @returns The result of the execution
      */
     static run(code: string, context: Record<string, any> = {}): any {
-        // Block known prototype-chain escape patterns before execution
-        const dangerous = /this\s*\.\s*constructor|__proto__|prototype\s*\.\s*constructor/;
+        // Block prototype-chain escape patterns — covers dot-notation, bracket-notation,
+        // and string-concatenation attempts (e.g. "con"+"structor").
+        // "structor" is a reliable tell: no legitimate script needs this substring.
+        // Any reference to 'constructor', '__proto__', or split-string bypass is forbidden.
+        const dangerous = /constructor|__proto__|prototype\s*[.[[]|structor/;
         if (dangerous.test(code)) {
             throw new Error('Sandbox: forbidden pattern detected (prototype chain access)');
         }

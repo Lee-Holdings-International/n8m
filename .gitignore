@@ -16,7 +16,9 @@ oclif.manifest.json
 .agent
 .n8m
 
-/workflows
+# Ignore loose temp/test JSON files at workflows root, but track project subfolders
+/workflows/*.json
+/workflows/*.csv
 
 # Debug logs
 npm-debug.log*

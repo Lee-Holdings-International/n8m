@@ -1,0 +1,111 @@
+{
+  "name": "Google Sheets → Slack New Row Notifier",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "name": "Poll Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "sheetId": "YOUR_SPREADSHEET_ID_HERE",
+        "range": "Sheet1!A:Z",
+        "options": {
+          "firstRowIsHeader": true
+        }
+      },
+      "name": "Read All Rows from Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst allRows = $input.all();\n\n// Initialize last known count if first run\nif (staticData.lastRowCount === undefined) {\n  staticData.lastRowCount = allRows.length;\n  return []; // No new rows to process on first run\n}\n\nconst previousCount = staticData.lastRowCount;\nconst newRows = allRows.slice(previousCount);\n\n// Update the stored count\nstaticData.lastRowCount = allRows.length;\n\nif (newRows.length === 0) {\n  return [];\n}\n\nreturn newRows.map(row => ({ json: row.json }));"
+      },
+      "name": "Detect New Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "channel": "#YOUR_CHANNEL_NAME",
+        "text": "New row added to Google Sheet",
+        "blocksUi": "[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"📊 New Google Sheet Row Added\",\"emoji\":true}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"A new row has been added to the spreadsheet. Here are the details:\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"={{ Object.entries($json).map(([key, val]) => `*${key}:* ${val ?? 'N/A'}`).join('\\n') }}\"}},{\"type\":\"context\",\"elements\":[{\"type\":\"mrkdwn\",\"text\":\"Detected at: {{ $now.toISO() }}\"}]}]",
+        "otherOptions": {
+          "mrkdwn": true,
+          "username": "Google Sheets Bot",
+          "icon_emoji": ":bar_chart:"
+        }
+      },
+      "name": "Send Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Poll Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Read All Rows from Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Rows from Google Sheet": {
+      "main": [
+        [
+          {
+            "node": "Detect New Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect New Rows": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

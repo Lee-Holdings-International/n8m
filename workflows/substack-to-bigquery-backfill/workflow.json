@@ -1,0 +1,692 @@
+{
+  "createdAt": "2026-03-19T17:10:51.080Z",
+  "updatedAt": "2026-03-23T17:40:17.119Z",
+  "id": "Cdq3f7yBWdSc1nis",
+  "name": "Substack to BigQuery Backfill",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bfewt000-0000-0000-0000-000000000000",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "substack-bigquery-backfill",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        208
+      ],
+      "webhookId": "806826b5-bb6b-461a-a366-c07a9a89d8b0"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: '🚀 *Substack → BigQuery Backfill: Starting*\\n\\n*Execution ID:* ' + $execution.id + '\\n*Timestamp:* ' + $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000016",
+      "name": "Notify Backfill Start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        304,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "corpora",
+              "value": "drive"
+            },
+            {
+              "name": "driveId",
+              "value": "0AN_-ElL5MmyvUk9PVA"
+            },
+            {
+              "name": "includeItemsFromAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "supportsAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "q",
+              "value": "'0AN_-ElL5MmyvUk9PVA' in parents and trashed=false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,mimeType),nextPageToken"
+            },
+            {
+              "name": "pageSize",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000002",
+      "name": "List Drive Files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        608,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CeJGLvZPy1Ejfco5",
+          "name": "N8n File Automations Google Cloud App credentials"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const files = $input.first().json.files || [];\nconsole.log('[BACKFILL] Drive API returned ' + files.length + ' files');\nif (files.length === 0) return [];\nreturn files.map(f => ({ json: f }));"
+      },
+      "id": "sd000000-0000-0000-0000-000000000001",
+      "name": "Split Drive Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        808,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(item => (item.json.name || '').toLowerCase().endsWith('.csv')).map(item => ({ json: item.json }));"
+      },
+      "id": "bf000000-0000-0000-0000-000000000014",
+      "name": "Filter CSV Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        -176
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000007",
+      "name": "Loop Files",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        912,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": "qJ0JeFpLuoE8QOB3",
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "bf000000-0000-0000-0000-000000000008",
+      "name": "Process File",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconsole.log('[BACKFILL LOOP] Process File returned ' + items.length + ' item(s)');\nif (items.length === 0) {\n  console.log('[BACKFILL LOOP] WARNING: sub-workflow returned no items — continuing loop with placeholder');\n  return [{ json: { _subWorkflowEmpty: true } }];\n}\nreturn items.map(item => ({ json: item.json }));"
+      },
+      "id": "bf000000-0000-0000-0000-000000000009",
+      "name": "Log File Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  const d = $json;\n  const fileName = d.name ?? d.id ?? '(unknown file)';\n  const bqErrors = d.error?.errors;\n  const bqMsg = Array.isArray(bqErrors) && bqErrors.length\n    ? bqErrors.map(e => `[${e.reason}] ${e.message}`).join(' | ') : null;\n  const errMsg = bqMsg\n    || d.error?.description || d.description\n    || d.error?.message || d.message\n    || JSON.stringify(d).substring(0, 200);\n  const execId  = String($execution.id);\n  const execUrl = 'https://n8n.dailycaller.com/workflow/Cdq3f7yBWdSc1nis/executions/' + execId;\n  const lines = [\n    ':warning: *Substack → BigQuery Backfill: File Error*',\n    '',\n    '*File:* ' + fileName,\n    '*Error:* ' + errMsg,\n    '*Execution ID:* ' + execId,\n    '*View Execution:* <' + execUrl + '|Open in n8n>',\n    '*Timestamp:* ' + $now.toISO()\n  ];\n  return JSON.stringify({ text: lines.join('\\n') });\n})() }}",
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000015",
+      "name": "Notify File Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1504,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const totalFiles = $('Filter CSV Files').all().length;\nconsole.log(`[BACKFILL] Done. Processed ${totalFiles} file(s).`);\nreturn [{ json: { totalFiles } }];"
+      },
+      "id": "bf000000-0000-0000-0000-000000000010",
+      "name": "Tally Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: '✅ *Substack → BigQuery Backfill: Complete*\\n\\n*Files processed:* ' + $json.totalFiles + '\\n*Timestamp:* ' + $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000011",
+      "name": "Notify Backfill Complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1504,
+        -208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json || {};\nconst failedNode = d._failedNode || $prevNode?.name || '(unknown)';\n\nconsole.log('[BACKFILL ERROR] failedNode:', failedNode);\nconsole.log('[BACKFILL ERROR] raw input:', JSON.stringify(d).substring(0, 500));\n\nconst bqErrors = d.error?.errors;\nconst bqMsg = Array.isArray(bqErrors) && bqErrors.length\n  ? bqErrors.map(e => `[${e.reason}] ${e.message}`).join(' | ') : null;\nconst httpMsg = d.statusCode\n  ? `HTTP ${d.statusCode}: ${d.message || d.error?.message || JSON.stringify(d.error || {})}` : null;\nconst shellMsg = (d.exitCode != null && d.exitCode !== 0)\n  ? `Exit ${d.exitCode}: ${(d.stderr || '').trim() || '(no stderr)'}` : null;\nconst jsErr = d.error || {};\nconst jsMsg = (jsErr.message || jsErr.description)\n  ? (jsErr.name ? `${jsErr.name}: ` : '') + (jsErr.message || jsErr.description) : null;\n// Also check top-level message (common for Execute Workflow / NodeApiError failures)\nconst topMsg = (!jsMsg && (d.message || d.description))\n  ? (d.name ? `${d.name}: ` : '') + (d.message || d.description) : null;\n\nconst fullError = bqMsg || httpMsg || shellMsg || jsMsg || topMsg || JSON.stringify(d).substring(0, 300) || 'Unknown error';\n\nreturn [{ json: { _capturedError: fullError, _failedNode: failedNode, _capturedAt: new Date().toISOString(), _executionId: $execution.id } }];"
+      },
+      "id": "bf000000-0000-0000-0000-000000000012",
+      "name": "Capture Backfill Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -416
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  const failedNode = $json._failedNode ?? '(see log)';\n  const errMsg     = $json._capturedError ?? 'No error message';\n  const execId     = String($json._executionId ?? $execution.id);\n  const execUrl    = 'https://n8n.dailycaller.com/workflow/Cdq3f7yBWdSc1nis/executions/' + execId;\n  const lines = [\n    ':rotating_light: *Substack → BigQuery Backfill: Error*',\n    '',\n    '*Failed Node:* ' + failedNode,\n    '*Error:* ' + errMsg,\n    '*Execution ID:* ' + execId,\n    '*View Execution:* <' + execUrl + '|Open in n8n>',\n    '*Timestamp:* ' + $now.toISO()\n  ];\n  return JSON.stringify({ text: lines.join('\\n') });\n})() }}",
+        "options": {}
+      },
+      "id": "bf000000-0000-0000-0000-000000000013",
+      "name": "Notify Backfill Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1200,
+        -416
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "mt000000-0000-0000-0000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -208
+      ]
+    },
+    {
+      "name": "Tag as Backfill",
+      "id": "tb000000-0000-0000-0000-000000000001",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$input.first().json, backfill: true } }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "sort-files-0000-0000-0000-000000000001",
+      "name": "Sort Files Oldest First",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -176
+      ],
+      "parameters": {
+        "jsCode": "return $input.all()\n  .sort((a, b) => (a.json.name || '').localeCompare(b.json.name))\n  .map(item => ({ json: item.json }));"
+      },
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify Backfill Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify Backfill Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Backfill Start": {
+      "main": [
+        [
+          {
+            "node": "List Drive Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Drive Files": {
+      "main": [
+        [
+          {
+            "node": "Split Drive Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter CSV Files": {
+      "main": [
+        [
+          {
+            "node": "Sort Files Oldest First",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Files": {
+      "main": [
+        [
+          {
+            "node": "Tally Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tag as Backfill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process File": {
+      "main": [
+        [
+          {
+            "node": "Log File Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Notify File Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log File Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify File Error": {
+      "main": [
+        [
+          {
+            "node": "Loop Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tally Results": {
+      "main": [
+        [
+          {
+            "node": "Notify Backfill Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Backfill Complete": {
+      "main": [],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Backfill Error": {
+      "main": [
+        [
+          {
+            "node": "Notify Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Notify Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify Backfill Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Drive Files": {
+      "main": [
+        [
+          {
+            "node": "Filter CSV Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag as Backfill": {
+      "main": [
+        [
+          {
+            "node": "Process File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sort Files Oldest First": {
+      "main": [
+        [
+          {
+            "node": "Loop Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Capture Backfill Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "1618f0f0-83b6-44ae-a7a3-c1a778545aa7",
+  "triggerCount": 1,
+  "shared": [
+    {
+      "createdAt": "2026-03-19T17:10:51.091Z",
+      "updatedAt": "2026-03-19T17:10:51.091Z",
+      "role": "workflow:owner",
+      "workflowId": "Cdq3f7yBWdSc1nis",
+      "projectId": "vCIVRpGq0HqSTdUG",
+      "project": {
+        "createdAt": "2026-02-26T20:16:54.673Z",
+        "updatedAt": "2026-02-26T20:18:47.951Z",
+        "id": "vCIVRpGq0HqSTdUG",
+        "name": "Lemuel Canady <lem@dailycaller.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "projectRelations": [
+          {
+            "createdAt": "2026-02-26T20:16:54.680Z",
+            "updatedAt": "2026-02-26T20:16:54.680Z",
+            "role": "project:personalOwner",
+            "userId": "b9904891-0ccd-4dd4-b393-caa922620e50",
+            "projectId": "vCIVRpGq0HqSTdUG",
+            "user": {
+              "createdAt": "2026-02-26T20:16:54.666Z",
+              "updatedAt": "2026-03-23T15:54:09.000Z",
+              "id": "b9904891-0ccd-4dd4-b393-caa922620e50",
+              "email": "lem@dailycaller.com",
+              "firstName": "Lemuel",
+              "lastName": "Canady",
+              "personalizationAnswers": {
+                "version": "v4",
+                "personalization_survey_submitted_at": "2026-02-26T20:20:12.765Z",
+                "personalization_survey_n8n_version": "1.108.2",
+                "companyType": "personal",
+                "reportedSource": "google"
+              },
+              "settings": {
+                "firstSuccessfulWorkflowId": "Aud4pfMz6hIaCfQu",
+                "userActivated": true,
+                "userActivatedAt": 1772656347838,
+                "npsSurvey": {
+                  "waitingForResponse": true,
+                  "ignoredCount": 2,
+                  "lastShownAt": 1773946028373
+                }
+              },
+              "role": "global:owner",
+              "disabled": false,
+              "mfaEnabled": false,
+              "lastActiveAt": "2026-03-23",
+              "isPending": false
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "tags": []
+}

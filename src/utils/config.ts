@@ -47,10 +47,10 @@ export class ConfigManager {
     await fs.mkdir(this.configDir, { recursive: true });
     const existing = await this.loadFile();
     const merged = { ...existing, ...config };
-    await fs.writeFile(this.configFile, JSON.stringify(merged, null, 2));
+    await fs.writeFile(this.configFile, JSON.stringify(merged, null, 2), { mode: 0o600 });
   }
 
   static async clear(): Promise<void> {
-    await fs.writeFile(this.configFile, JSON.stringify({}, null, 2));
+    await fs.writeFile(this.configFile, JSON.stringify({}, null, 2), { mode: 0o600 });
   }
 }

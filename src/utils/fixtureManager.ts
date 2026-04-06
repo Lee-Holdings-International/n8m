@@ -1,5 +1,5 @@
 import fs from 'fs/promises';
-import { existsSync, readFileSync, readdirSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'fs';
 import path from 'path';
 
 export interface WorkflowFixture {
@@ -93,8 +93,16 @@ export class FixtureManager {
   loadFromPath(filePath: string): WorkflowFixture | null {
     const resolved = path.resolve(filePath);
     this.assertAllowedPath(resolved);
+    // Resolve symlinks before reading so a symlink inside cwd cannot point outside
+    let realResolved: string;
     try {
-      const raw = readFileSync(resolved, 'utf-8');
+      realResolved = realpathSync(resolved);
+    } catch {
+      return null; // file does not exist
+    }
+    this.assertAllowedPath(realResolved);
+    try {
+      const raw = readFileSync(realResolved, 'utf-8');
       return JSON.parse(raw) as WorkflowFixture;
     } catch {
       return null;

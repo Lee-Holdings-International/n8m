@@ -1,0 +1,754 @@
+{
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "name": "Social Posting Flow I - Candidates",
+  "nodes": [
+    {
+      "parameters": {
+        "model": "grok-3",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatXAiGrok",
+      "typeVersion": 1,
+      "position": [
+        -2576,
+        -32
+      ],
+      "id": "9dde2324-11b8-4b12-84c7-573cc1b3c310",
+      "name": "xAI Grok Chat Model",
+      "credentials": {
+        "xAiApi": {
+          "id": "5a82z3strnsXBwFk",
+          "name": "xAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[{\"caption\": \"\",    \"search\": \"\",    \"body\": \"\"}]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -2432,
+        -32
+      ],
+      "id": "a72c3fef-61cf-4429-93a9-06b6216b2106",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.gettyimages.com/v3/search/images/editorial?embed_content_only=false&fields=id,referral_destinations&include_related_searches=false&page=1&page_size=10&phrase={{encodeURI($('LLM Post Text Generation').item.json.output[0].search)}}&minimum_size=large&orientations=vertical&page=1&page_size=10&facet_max_count=10&sort_order=best_match&download_product=premiumaccess",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-US"
+            },
+            {
+              "name": "Api-Key",
+              "value": "dtf8vppfw88y5mczxcvcy6ke"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1760,
+        -544
+      ],
+      "id": "58797c6c-c241-4783-845f-bee7c620e212",
+      "name": "Search Getty Images"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Find 3 topic angles about this story, suitable for researching and posting on right-wing oriented social media.  Give me an engaging, emotive, but not unduly biased caption for each.  Give me a Getty image search for each.  Research other news sites for more information on the angle and give me a two paragraph post about each.Return an array of JSON, where each item has:- caption: 1-2 sentences, no more than 85 characters, no hashtags, no exclamation marks- search: A getty image search keyword set. Note that keywords should focus on famous people and places relevant to a posting about this topic. Separate each search term by OR.- body: The two-paragraph body# Primary fieldsTitle: {{ $('Last Five Minutes CMS Webhook').item.json.title || '' }}# Raw article HTML from the feed{{ $json.articletext[0] || '' }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -2576,
+        -288
+      ],
+      "id": "c2ffce67-ce4e-472b-b0a3-dbf2b131d374",
+      "name": "LLM Post Text Generation",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "body.content",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "articletext",
+              "cssSelector": "#ob-read-more-selector",
+              "skipSelectors": "script, .gs, img, embed, iframe",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -2768,
+        -288
+      ],
+      "id": "aa59301f-add0-46c1-9f39-28a4310f6f7a",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "jsCode": "const grokDescriptions = $('LLM Post Text Generation').first().json.output.slice(0, 2).map(item => item.description);\nconst gettyImages = $input.first().json.images.slice(0, 3);\nconst pairs = [];\n\nfor (const description of grokDescriptions) {\n  for (const image of gettyImages) {\n    const imageUri = (image.referral_destinations && Array.isArray(image.referral_destinations) && image.referral_destinations.length > 0) ? image.referral_destinations[0].uri : null;\n    pairs.push({\n      description: description,\n      image_uri: imageUri\n    });\n  }\n}\n\nconsole.log(pairs);\nreturn pairs.map(pair => ({ json: pair }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        -544
+      ],
+      "id": "5b226914-8887-47b3-ac80-d7d25576d374",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -2080,
+        -224
+      ],
+      "id": "5794f704-d59b-4e62-9031-533cb138fab5",
+      "name": "Loop Over Items",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "q6O3GHCRBNIEkXxH",
+          "mode": "list",
+          "cachedResultName": "Social Posting Flow II - Image Compositing"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "description": "={{ $('Code').item.json.description }}",
+            "image_uri": "={{ $('Code').item.json.image_uri }}",
+            "image_credit": "={{ $json.contributor.display_name }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "image_uri",
+              "displayName": "image_uri",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "image_credit",
+              "displayName": "image_credit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -1008,
+        -544
+      ],
+      "id": "450baa34-4593-479d-b859-72723c077b02",
+      "name": "Execute Workflow"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.image_uri }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1408,
+        -544
+      ],
+      "id": "0e97a5df-0958-4c68-b81f-c22a8b820f80",
+      "name": "Get Getty Image1"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.deliveryUrls.WebP2048Watermarked }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "gettyImg"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1232,
+        -544
+      ],
+      "id": "78214c2b-f11b-4c15-8135-6e8ccd7f60f6",
+      "name": "Download Getty Watermarked Image1"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0A0TKFDVF0",
+          "mode": "id"
+        },
+        "messageType": "block",
+        "blocksUi": "={\"blocks\": [{\"type\": \"header\",\"text\": {\"type\": \"plain_text\",\"text\": \"{{ $('Last Five Minutes CMS Webhook').item.json.body.headline }}\",\"emoji\": true}},        {            \"type\": \"image\",            \"title\": {                \"type\": \"plain_text\",                \"text\": \"collage\"            },            \"slack_file\": {\"id\": \"{{ $('Call Slack\\'s files.completeUploadExternal Endpoint').item.json.files[0].id }}\"},            \"alt_text\": \"a test\"        },{\"type\": \"actions\",\"elements\": [{\"type\": \"button\",\"text\": {\"type\": \"plain_text\",\"text\": \"A\",\"emoji\": true},\"value\": \"{\\\"image\\\":\\\"{{ $('Search Getty Images').item.json.images[0].referral_destinations[0].uri }}\\\",\\\"caption\\\":\\\"{{ $('LLM Post Text Generation').item.json.output[0].description }}.toUpperCase(),\\\"body\\\":\\\"{{ $('LLM Post Text Generation').item.json.output[0].body }}\\\"}\",\"action_id\": \"actionId-A\"},{\"type\": \"button\",\"text\": {\"type\": \"plain_text\",\"text\": \"B\",\"emoji\": true},\"value\": \"{\\\"image\\\":\\\"{{ $('Search Getty Images').item.json.images[1].referral_destinations[0].uri }}\\\",\\\"caption\\\":\\\"{{ $('LLM Post Text Generation').item.json.output[0].description }}\\\"}\",\"action_id\": \"actionId-B\"},{\"type\": \"button\",\"text\": {\"type\": \"plain_text\",\"text\": \"C\",\"emoji\": true},\"value\": \"{\\\"image\\\":\\\"{{ $('Search Getty Images').item.json.images[0].referral_destinations[0].uri }}\\\",\\\"caption\\\":\\\"{{ $('LLM Post Text Generation').item.json.output[1].description }}\\\"}\",\"action_id\": \"actionId-C\"},{\"type\": \"button\",\"text\": {\"type\": \"plain_text\",\"text\": \"D\",\"emoji\": true},\"value\": \"{\\\"image\\\":\\\"{{ $('Search Getty Images').item.json.images[1].referral_destinations[0].uri }}\\\",\\\"caption\\\":\\\"{{ $('LLM Post Text Generation').item.json.output[1].description }}\\\"}\",\"action_id\": \"actionId-D\"}]}]}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        -96
+      ],
+      "id": "56658359-89f1-40dd-ba26-7feee8a357f3",
+      "name": "Send a message",
+      "webhookId": "1a0dd032-ccc1-407c-a057-8598a98563fc",
+      "credentials": {
+        "slackApi": {
+          "id": "Y1F5Ojf2cIHfxGWh",
+          "name": "DC Social"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "executeOnce": false,
+        "command": "=SENTIMGFOLDER={{ $('Read/Write Files from Disk').item.binary.collage.directory }}/AGGFiles=\"{{ Object.keys($('Aggregate').item.binary).join(' ') }}\"if [ -z \"$SENTIMGFOLDER\" ]; then  echo \"Error: sent image folder not present\"  exit 1fiREALPATHSENTIMGFOLDER=$(realpath \"$SENTIMGFOLDER\")case \"$REALPATHSENTIMGFOLDER\" in  \"/tmp\" | \"/tmp\"/*)    if [ -e \"$REALPATHSENTIMGFOLDER\" ]; then      echo \"Deleting $REALPATHSENTIMGFOLDER\"      rm -rf \"$REALPATHSENTIMGFOLDER\"    else      echo \"file $REALPATHSENTIMGFOLDER does not exist\"    fi  ;;  *)  ;;esacecho \"Cleaning up temp directories...\"find /tmp -maxdepth 1 -type d -name \"tmp.*\" -user \"$(whoami)\" -exec rm -rf {} +"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -96
+      ],
+      "id": "43bfcea6-51ae-4686-9b6f-f9f40c6400e9",
+      "name": "Delete files"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {
+          "includeBinaries": true,
+          "keepOnlyUnique": false
+        }
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        -1680,
+        -112
+      ],
+      "id": "661b75a6-73e0-45e7-bc33-a6c55aa0520a",
+      "name": "Aggregate",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "command": "tempDir=$(mktemp -d)\nfilePath=\"$tempDir/output_collage.jpg\"\nmagick \\\n    -background white -fill black -pointsize 30 -gravity center \\\n    \\( \\\n        \\( {{$binary.data.directory}}/{{ $json.data[0].fileName }} -resize 300x label:\"A\" -append \\) \\\n        \\( {{$binary.data_1.directory}}/{{ $json.data[1].fileName }} -resize 300x label:\"B\" -append \\) \\\n        +append \\\n    \\) \\\n    \\( \\\n        \\( {{$binary.data_2.directory}}/{{ $json.data[2].fileName }} -resize 300x label:\"C\" +swap -append \\) \\\n        \\( {{$binary.data_3.directory}}/{{ $json.data[3].fileName }} -resize 300x label:\"D\" +swap -append \\) \\\n        +append \\\n    \\) \\\n    -append \"$filePath\"\necho \"$filePath\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        -1504,
+        -112
+      ],
+      "id": "0e3ce98d-1961-4640-8b09-3c07c030e679",
+      "name": "Execute Command"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.stdout }}",
+        "options": {
+          "dataPropertyName": "collage"
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -1328,
+        -112
+      ],
+      "id": "1fd7beee-22fc-49d6-a8e4-025d14d9e24b",
+      "name": "Read/Write Files from Disk",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cms-updates",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2992,
+        -288
+      ],
+      "id": "aebe9e0d-efdd-4f66-8fc4-cdb3afc89619",
+      "name": "Last Five Minutes CMS Webhook",
+      "webhookId": "5eed010e-74a6-42c8-ae64-dd4968fada03"
+    },
+    {
+      "parameters": {
+        "jsCode": "const clientId = 'dtf8vppfw88y5mczxcvcy6ke';const clientSecret = 'XCrUPWNb7vNFwRohiajv';const url = 'https://authentication.gettyimages.com/oauth2/token';const body = new URLSearchParams({client_id: clientId,client_secret: clientSecret,grant_type: 'client_credentials',}).toString();const res = await fetch(url, {method: 'POST',headers: {'Content-Type': 'application/x-www-form-urlencoded',Accept: 'application/json',},body,});const data = await res.json();if (!res.ok) {throw new Error(`Token request failed (${res.status}): ${JSON.stringify(data)}`);}if (!data?.access_token) {throw new Error(`No access_token in response: ${JSON.stringify(data)}`);}return [{json: {access_token: data.access_token,token_type: data.token_type,expires_in: data.expires_in,},},];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2320,
+        -288
+      ],
+      "id": "983479a0-df12-4404-a3d9-370e99b3361a",
+      "name": "Get Getty Token"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/files.getUploadURLExternal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REDACTED_SLACK_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "length",
+              "value": "={{ $json.fileSize.split(' ')[0] * 1000 }}"
+            },
+            {
+              "name": "filename",
+              "value": "={{ $json.fileName }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1136,
+        -112
+      ],
+      "id": "c33ac8a1-2a99-41e3-b2f7-230a73946ea8",
+      "name": "Call Slack's files.getUploadURLExternal"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -912,
+        -96
+      ],
+      "id": "e6c45117-5014-4ee3-95cc-f84e64c23679",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Call Slack\\'s files.getUploadURLExternal').item.json.upload_url }}",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -752,
+        -96
+      ],
+      "id": "6bca0cd4-3a3a-48d7-8331-4fdcadb4b938",
+      "name": "Upload Binary To Slack Link"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/files.completeUploadExternal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REDACTED_SLACK_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "files",
+              "value": "={{ JSON.stringify([  {    \"title\": \"Output Collage\",    \"id\": $('Merge').item.json.file_id  }]) }}"
+            },
+            {
+              "name": "channel",
+              "value": "C0A0TKFDVF0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -544,
+        -96
+      ],
+      "id": "a6db55b7-5958-4235-a139-1c5e8839ebe7",
+      "name": "Call Slack's files.completeUploadExternal Endpoint"
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        -96
+      ],
+      "id": "7cb4245a-b7a5-4c5c-a7cd-781164d432f2",
+      "name": "Wait",
+      "webhookId": "398e4b40-16bf-41a9-a452-e52983c23d54"
+    }
+  ],
+  "connections": {
+    "xAI Grok Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM Post Text Generation",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "LLM Post Text Generation",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Getty Images": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Post Text Generation": {
+      "main": [
+        [
+          {
+            "node": "Get Getty Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "LLM Post Text Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Get Getty Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search Getty Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Getty Image1": {
+      "main": [
+        [
+          {
+            "node": "Download Getty Watermarked Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Getty Watermarked Image1": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Delete files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Execute Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Command": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Call Slack's files.getUploadURLExternal",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Last Five Minutes CMS Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Getty Token": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Slack's files.getUploadURLExternal": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Upload Binary To Slack Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Binary To Slack Link": {
+      "main": [
+        [
+          {
+            "node": "Call Slack's files.completeUploadExternal Endpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Slack's files.completeUploadExternal Endpoint": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,413 @@
+{
+  "createdAt": "2025-07-23T19:13:39.956Z",
+  "updatedAt": "2026-04-06T19:36:18.632Z",
+  "id": "yXnWDOd31NQpk9n1",
+  "name": "Updating Iterable Catalog from Rambo Updates",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "0a5ce643-bb99-4b25-bf94-d29ab82b3bc6",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cms-update",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "12491607-1312-495d-97c9-e8fa95243357"
+    },
+    {
+      "id": "ba3c59d8-3f99-4bfc-bb42-f0b04cc65ea4",
+      "name": "Fetch DC API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.dailycaller.com/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "feed",
+              "value": "singlepost"
+            },
+            {
+              "name": "json",
+              "value": "yes"
+            },
+            {
+              "name": "singlepost",
+              "value": "={{ $json.body.url.extractUrlPath() }}"
+            }
+          ]
+        },
+        "options": {
+          "queryParameterArrays": "repeat",
+          "redirect": {
+            "redirect": {}
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "ppGagaE6kNdZ6fbN",
+          "name": "DC API Rambo Key"
+        }
+      }
+    },
+    {
+      "id": "2184cf35-9f4b-44d3-8f4b-91e862863b22",
+      "name": "Check if deleted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5b50c44-a2b1-451f-94cf-f94a72e7183f",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 404,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "940fef93-1649-4e08-9b57-87c90c880f1a",
+      "name": "Check if redirected",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b5b50c44-a2b1-451f-94cf-f94a72e7183f",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1a2b3d4-ffff-4000-8000-000000000099",
+      "name": "Validate post_id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        -220
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const rawId = $('Webhook').item.json.body?.post_id;\nconst postId = String(rawId ?? '').replace(/[^0-9]/g, '');\nif (!postId || postId.length === 0) {\n  throw new Error('Invalid or missing post_id in webhook payload — must be numeric');\n}\nreturn { json: { post_id: postId } };"
+      }
+    },
+    {
+      "id": "c1a2b3d4-0001-4000-8000-000000000001",
+      "name": "Parse DC API Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = (item.json.body ?? '').toString();\nlet post;\ntry {\n  const parsed = JSON.parse(raw);\n  post = Array.isArray(parsed) ? parsed[0] : (parsed.post ?? parsed);\n} catch (e) {\n  throw new Error('DC API returned unparseable response: ' + raw.slice(0, 200));\n}\nif (!post || !post.ID) {\n  throw new Error('DC API response missing post ID: ' + raw.slice(0, 200));\n}\nreturn {\n  json: {\n    itemId: String(post.ID),\n    Title: post.post_title ?? post.title ?? '',\n    Published: post.post_date ?? post.date ?? '',\n    URL: post.guid ?? post.link ?? post.url ?? '',\n    Categories: Array.isArray(post.categories) ? post.categories.map(c => c.slug ?? c) : [],\n    SEODescription: post.excerpt ?? post.post_excerpt ?? post.description ?? '',\n    Section: Array.isArray(post.section) ? post.section : (post.section ? [post.section] : []),\n    Image: post.thumbnail ?? post.featured_image ?? post.image ?? '',\n    Author: post.author ?? post.post_author ?? '',\n    Tags: Array.isArray(post.tags) ? post.tags.map(t => t.slug ?? t) : [],\n    Excerpt: post.excerpt ?? post.post_excerpt ?? ''\n  }\n};"
+      }
+    },
+    {
+      "id": "f84d43b4-0aac-48f1-a7df-7f773b037cbc",
+      "name": "Delete item from Iterable catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        -220
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.iterable.com/api/catalogs/dailycaller-com-posts/items/{{ $json.post_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "retryOnFail": true,
+          "maxTries": 3,
+          "waitBetweenTries": 1000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TdxSCag5VFGgoQM1",
+          "name": "Iterable API Key"
+        }
+      }
+    },
+    {
+      "id": "02a65812-d2f7-437c-bb22-fb60a52ee5e5",
+      "name": "Update Iterable Catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        140
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.iterable.com/api/catalogs/dailycaller-com-posts/items/{{ $json.itemId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ value: { Title: $json.Title, Published: $json.Published, URL: $json.URL, Categories: $json.Categories, SEODescription: $json.SEODescription, Section: $json.Section, Image: $json.Image, Author: $json.Author, Tags: $json.Tags, Excerpt: $json.Excerpt } }) }}",
+        "options": {
+          "timeout": 30000,
+          "retryOnFail": true,
+          "maxTries": 3,
+          "waitBetweenTries": 1000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TdxSCag5VFGgoQM1",
+          "name": "Iterable API Key"
+        }
+      }
+    },
+    {
+      "id": "c1a2b3d4-0002-4000-8000-000000000002",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"ok\" }",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch DC API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch DC API": {
+      "main": [
+        [
+          {
+            "node": "Check if deleted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check if redirected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if deleted": {
+      "main": [
+        [
+          {
+            "node": "Validate post_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Check if redirected": {
+      "main": [
+        [
+          {
+            "node": "Parse DC API Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Validate post_id": {
+      "main": [
+        [
+          {
+            "node": "Delete item from Iterable catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse DC API Response": {
+      "main": [
+        [
+          {
+            "node": "Update Iterable Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete item from Iterable catalog": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Iterable Catalog": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "versionId": "52706813-fba3-4cc1-ab31-591ae1c8bef0",
+  "triggerCount": 1,
+  "shared": [
+    {
+      "createdAt": "2025-07-23T19:13:39.961Z",
+      "updatedAt": "2025-07-23T19:13:39.961Z",
+      "role": "workflow:owner",
+      "workflowId": "yXnWDOd31NQpk9n1",
+      "projectId": "OaGHNytCnQpGzcZ1",
+      "project": {
+        "createdAt": "2025-05-06T23:24:57.376Z",
+        "updatedAt": "2025-05-06T23:26:18.711Z",
+        "id": "OaGHNytCnQpGzcZ1",
+        "name": "Neil Stevens <nstevens@dailycaller.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "projectRelations": [
+          {
+            "createdAt": "2025-05-06T23:24:57.380Z",
+            "updatedAt": "2025-05-06T23:24:57.380Z",
+            "role": "project:personalOwner",
+            "userId": "b5fecdc8-4fdc-497b-9183-945504047c44",
+            "projectId": "OaGHNytCnQpGzcZ1",
+            "user": {
+              "createdAt": "2025-05-06T23:24:57.371Z",
+              "updatedAt": "2026-04-01T13:23:55.000Z",
+              "id": "b5fecdc8-4fdc-497b-9183-945504047c44",
+              "email": "nstevens@dailycaller.com",
+              "firstName": "Neil",
+              "lastName": "Stevens",
+              "personalizationAnswers": {
+                "version": "v4",
+                "personalization_survey_submitted_at": "2025-05-06T23:26:20.021Z",
+                "personalization_survey_n8n_version": "1.92.1"
+              },
+              "settings": {
+                "firstSuccessfulWorkflowId": "om6M4ylJAppfPIBw",
+                "userActivated": true,
+                "userActivatedAt": 1753222594161,
+                "npsSurvey": {
+                  "responded": true,
+                  "lastShownAt": 1763935374055
+                },
+                "dismissedCallouts": {
+                  "preBuiltAgentsCalloutHttpRequest": true
+                },
+                "easyAIWorkflowOnboarded": true
+              },
+              "role": "global:owner",
+              "disabled": false,
+              "mfaEnabled": false,
+              "lastActiveAt": "2026-04-01",
+              "isPending": false
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "tags": []
+}

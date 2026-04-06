@@ -10,7 +10,9 @@ export default [
       "node_modules/**",
       "bin/**",
       ".agent/**",
-      ".gemini/**"
+      ".gemini/**",
+      "__tests__/**",
+      "tests/**"
     ]
   },
   js.configs.recommended,
